@@ -1,0 +1,353 @@
+# AGENT PROMPT — SPRINT 3
+
+## SOURCE OF TRUTH (MANDATORY)
+
+Read these docs before writing any code:
+- `02_BusinessRules.md` — BR-301→307 (Company), BR-1401→1404 (File upload)
+- `03_DatabaseDesign.md` — Company entity
+- `04_ApiSpecification.md` — /api/companies endpoints
+- `09_CodingStandards.md` — naming, async, DTO, repository, service rules
+- `10_ProjectStructure.md` — folder structure
+---
+
+
+## CONTEXT
+
+Tiếp theo Sprint 2 đã hoàn thành. Hiện tại hệ thống đã có:
+- Auth API, Profile API, Skill API hoạt động
+- Entities: `BaseEntity`, `Role`, `User`, `RefreshToken`, `CandidateProfile`, `Skill`, `CandidateSkill`, `CV`
+- Migrations: `InitialCreate`, `AddCandidateProfile`
+
+Sprint này implement **Company Module** — Employer tạo, sửa, xóa, upload logo công ty.
+
+---
+
+## QUY TẮC BẮT BUỘC
+
+Tuân thủ đầy đủ coding standards từ Sprint trước.
+
+---
+
+## BƯỚC 1 — ENTITY
+
+**Tạo `Entities/Company.cs`:**
+
+```csharp
+public class Company
+{
+    public Guid Id { get; set; }
+    public Guid OwnerId { get; set; }
+    public string Name { get; set; } = string.Empty;
+    public string? LogoUrl { get; set; }
+    public string? Website { get; set; }
+    public string? Address { get; set; }
+    public string? Description { get; set; }
+    public int? EmployeeCount { get; set; }
+    public bool IsVerified { get; set; } = false;
+    public bool IsDisabled { get; set; } = false;
+    public bool IsDeleted { get; set; } = false;
+    public DateTime? DeletedAt { get; set; }
+    public DateTime CreatedAt { get; set; }
+    public DateTime? UpdatedAt { get; set; }
+
+    public User Owner { get; set; } = null!;
+    public ICollection<Job> Jobs { get; set; } = new List<Job>();
+}
+```
+
+> `Job` chưa tạo — khai báo navigation property, implement Sprint 4.
+
+---
+
+## BƯỚC 2 — DBCONTEXT UPDATE
+
+**Thêm vào `ApplicationDbContext.cs`:**
+
+```csharp
+public DbSet<Company> Companies { get; set; }
+```
+
+**Fluent API config:**
+
+- `Company.Name` → MaxLength(255), Required
+- `Company.Website` → MaxLength(255)
+- `Company.Address` → MaxLength(500)
+- `Company.LogoUrl` → MaxLength(500)
+- `Company.OwnerId` → FK → User
+- Query filter: `HasQueryFilter(x => !x.IsDeleted)`
+
+---
+
+## BƯỚC 3 — MIGRATION
+
+```
+Add-Migration AddCompany
+Update-Database
+```
+
+---
+
+## BƯỚC 4 — DTOs
+
+**Tạo `DTOs/Company/CreateCompanyRequest.cs`:**
+- Name (string, required, max 255)
+- Description (string?)
+- Website (string?, max 255)
+- Address (string?, max 500)
+- EmployeeCount (int?, min 1)
+
+**Tạo `DTOs/Company/UpdateCompanyRequest.cs`:**
+- Giống CreateCompanyRequest
+
+**Tạo `DTOs/Company/CompanyResponse.cs`:**
+- Id, Name, LogoUrl, Website, Address, Description, EmployeeCount
+- IsVerified, IsDisabled
+- OwnerName (string) — tên Employer
+- CreatedAt
+
+**Tạo `DTOs/Company/CompanyDetailResponse.cs`:**
+- Kế thừa / giống `CompanyResponse` nhưng có thêm:
+- TotalJobs (int) — số Job đang Published
+
+---
+
+## BƯỚC 5 — VALIDATORS
+
+**Tạo `Validators/Company/CreateCompanyRequestValidator.cs`:**
+- Name: NotEmpty, MaxLength(255)
+- Website: MaxLength(255), phải bắt đầu bằng `http://` hoặc `https://` khi có giá trị
+- Address: MaxLength(500)
+- EmployeeCount: GreaterThan(0) khi có giá trị
+
+**Tạo `Validators/Company/UpdateCompanyRequestValidator.cs`:**
+- Giống Create
+
+---
+
+## BƯỚC 6 — REPOSITORY
+
+**Tạo `Repositories/Interfaces/ICompanyRepository.cs`:**
+
+```csharp
+public interface ICompanyRepository
+{
+    Task<Company?> GetByIdAsync(Guid id);
+    Task<Company?> GetByIdWithOwnerAsync(Guid id);
+    Task<List<Company>> GetByOwnerIdAsync(Guid ownerId);
+    Task<(List<Company> Items, int Total)> GetPagedAsync(int page, int pageSize, string? keyword);
+    Task AddAsync(Company company);
+    Task UpdateAsync(Company company);
+    Task<bool> HasPublishedJobsAsync(Guid companyId);
+}
+```
+
+**Tạo `Repositories/Implementations/CompanyRepository.cs`** — implement đầy đủ.
+
+---
+
+## BƯỚC 7 — SERVICE
+
+**Tạo `Services/Interfaces/ICompanyService.cs`:**
+
+```csharp
+public interface ICompanyService
+{
+    Task<CompanyResponse> CreateAsync(CreateCompanyRequest request);
+    Task<CompanyResponse> UpdateAsync(Guid id, UpdateCompanyRequest request);
+    Task DeleteAsync(Guid id);
+    Task<string> UploadLogoAsync(Guid id, IFormFile file);
+    Task<CompanyDetailResponse> GetByIdAsync(Guid id);
+    Task<List<CompanyResponse>> GetMyCompaniesAsync();
+    Task<PaginationResponse<CompanyResponse>> GetPagedAsync(int page, int pageSize, string? keyword);
+}
+```
+
+**Tạo `Services/Implementations/CompanyService.cs`** với business logic:
+
+- `CreateAsync`:
+  - Lấy userId từ `ICurrentUserService`
+  - Kiểm tra role = Employer (nếu không → ForbiddenException)
+  - Tạo Company với `OwnerId = userId`
+  - `IsVerified = false`, `IsDisabled = false`
+
+- `UpdateAsync`:
+  - Kiểm tra Company tồn tại → NotFoundException
+  - Kiểm tra `OwnerId == currentUserId` → ForbiddenException nếu không phải owner
+  - Update thông tin
+
+- `DeleteAsync`:
+  - Kiểm tra Company tồn tại → NotFoundException
+  - Kiểm tra owner → ForbiddenException
+  - Kiểm tra không có Job đang Published → BusinessException "Không thể xóa công ty còn tin tuyển dụng đang mở"
+  - Soft delete: `IsDeleted = true`, `DeletedAt = DateTime.UtcNow`
+
+- `UploadLogoAsync`:
+  - Kiểm tra Company tồn tại + owner → NotFoundException / ForbiddenException
+  - Kiểm tra kích thước ≤ 5MB
+  - Kiểm tra magic bytes (JPEG hoặc PNG)
+  - Lưu file vào `wwwroot/company-logos/{Guid}.{ext}`
+  - Xóa logo cũ nếu có
+  - Update `Company.LogoUrl`
+  - Trả về URL mới
+
+- `GetByIdAsync`: trả về Company kể cả đã bị disabled (chỉ filter `IsDeleted`)
+
+- `GetMyCompaniesAsync`: chỉ trả về Company của Employer hiện tại
+
+- `GetPagedAsync`: public, filter `IsDeleted = false`
+
+---
+
+## BƯỚC 8 — CONTROLLER
+
+**Tạo `Controllers/CompanyController.cs`:**
+
+```
+POST   /api/companies              → CreateAsync          [Authorize(Employer)]
+GET    /api/companies/mine         → GetMyCompaniesAsync  [Authorize(Employer)]
+GET    /api/companies              → GetPagedAsync        [AllowAnonymous]
+GET    /api/companies/{id}         → GetByIdAsync         [AllowAnonymous]
+PUT    /api/companies/{id}         → UpdateAsync          [Authorize(Employer)]
+DELETE /api/companies/{id}         → DeleteAsync          [Authorize(Employer)]
+POST   /api/companies/{id}/logo    → UploadLogoAsync      [Authorize(Employer)]
+```
+
+**Lưu ý thứ tự route:** `/mine` phải đặt **trước** `/{id}` để tránh conflict.
+
+---
+
+## BƯỚC 9 — AUTOMAPPER
+
+**Cập nhật `MappingProfile.cs`:**
+
+```csharp
+CreateMap<Company, CompanyResponse>()
+    .ForMember(dest => dest.OwnerName, opt => opt.MapFrom(src => src.Owner.FullName));
+
+CreateMap<Company, CompanyDetailResponse>()
+    .ForMember(dest => dest.OwnerName, opt => opt.MapFrom(src => src.Owner.FullName))
+    .ForMember(dest => dest.TotalJobs, opt => opt.Ignore()); // tính thủ công trong service
+```
+
+---
+
+## BƯỚC 10 — PROGRAM.CS UPDATE
+
+```csharp
+builder.Services.AddScoped<ICompanyRepository, CompanyRepository>();
+builder.Services.AddScoped<ICompanyService, CompanyService>();
+```
+
+---
+
+## BƯỚC 11 — FRONTEND
+
+**Tạo `src/modules/company/types/Company.ts`:**
+
+```typescript
+export interface CompanyResponse {
+  id: string
+  name: string
+  logoUrl?: string
+  website?: string
+  address?: string
+  description?: string
+  employeeCount?: number
+  isVerified: boolean
+  isDisabled: boolean
+  ownerName: string
+  createdAt: string
+}
+
+export interface CreateCompanyRequest {
+  name: string
+  description?: string
+  website?: string
+  address?: string
+  employeeCount?: number
+}
+
+export type UpdateCompanyRequest = CreateCompanyRequest
+```
+
+**Tạo `src/modules/company/api/companyApi.ts`:**
+
+```typescript
+export const companyApi = {
+  create: (data: CreateCompanyRequest) => axiosClient.post('/companies', data),
+  getMine: () => axiosClient.get('/companies/mine'),
+  getAll: (params?: { page?: number; pageSize?: number; keyword?: string }) =>
+    axiosClient.get('/companies', { params }),
+  getById: (id: string) => axiosClient.get(`/companies/${id}`),
+  update: (id: string, data: UpdateCompanyRequest) => axiosClient.put(`/companies/${id}`, data),
+  delete: (id: string) => axiosClient.delete(`/companies/${id}`),
+  uploadLogo: (id: string, file: File) => { /* FormData */ },
+}
+```
+
+**Tạo `src/modules/company/pages/MyCompaniesPage.vue`:**
+- Hiển thị danh sách Company của Employer (logo, tên, badge Verified/Disabled)
+- Nút "Tạo công ty mới"
+- Nút Edit, Delete cho từng Company
+- Confirm dialog trước khi xóa
+
+**Tạo `src/modules/company/pages/CompanyCreatePage.vue`:**
+- Form tạo công ty (name, description, website, address, employeeCount)
+- Redirect sang `/companies` sau khi tạo thành công
+
+**Tạo `src/modules/company/pages/CompanyEditPage.vue`:**
+- Load thông tin company hiện tại
+- Form edit
+- Upload logo (preview ngay sau upload)
+- Redirect sau khi save
+
+**Tạo `src/modules/company/pages/CompanyDetailPage.vue`:**
+- Public page — hiển thị thông tin công ty
+- Hiển thị badge "Đã xác minh" nếu `isVerified = true`
+- Hiển thị thông báo nếu `isDisabled = true`
+
+**Tạo `src/modules/company/composables/useCompany.ts`:**
+- `companies`, `loading`, `error`
+- `fetchMyCompanies()`, `createCompany()`, `updateCompany()`, `deleteCompany()`, `uploadLogo()`
+
+**Cập nhật router:**
+
+```typescript
+// employer.routes.ts
+{ path: '/companies',             component: MyCompaniesPage,    meta: { requiresAuth: true, roles: ['Employer'] } },
+{ path: '/companies/create',      component: CompanyCreatePage,  meta: { requiresAuth: true, roles: ['Employer'] } },
+{ path: '/companies/:id/edit',    component: CompanyEditPage,    meta: { requiresAuth: true, roles: ['Employer'] } },
+
+// candidate.routes.ts (public)
+{ path: '/companies/:id',         component: CompanyDetailPage },
+```
+
+---
+
+## KẾT QUẢ CUỐI CÙNG
+
+**Backend:**
+- [ ] `dotnet build` không lỗi
+- [ ] Migration `AddCompany` chạy thành công
+- [ ] `POST /api/companies` tạo được Company (chỉ Employer)
+- [ ] `GET /api/companies/mine` trả đúng danh sách của Employer hiện tại
+- [ ] `GET /api/companies/{id}` public, không cần auth
+- [ ] `PUT /api/companies/{id}` chỉ Owner sửa được
+- [ ] `DELETE /api/companies/{id}` soft delete, không xóa được nếu còn Published Job
+- [ ] `POST /api/companies/{id}/logo` upload thành công, reject file không hợp lệ
+- [ ] Employer không thể sửa/xóa Company của Employer khác → 403
+
+**Frontend:**
+- [ ] MyCompaniesPage hiển thị đúng danh sách
+- [ ] Tạo, sửa, xóa company hoạt động
+- [ ] Upload logo preview ngay
+- [ ] CompanyDetailPage public truy cập được
+
+---
+
+## SUGGESTED COMMIT
+
+```
+feat(sprint3): company module — create, update, delete, upload logo
+db: add AddCompany migration
+```

@@ -1,0 +1,161 @@
+# =====================================
+
+# VISUAL STUDIO / .NET
+
+# =====================================
+
+.vs/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+bin/
+obj/
+
+[Dd]ebug/
+[Rr]elease/
+x64/
+x86/
+publish/
+
+*.dll
+*.pdb
+
+# =====================================
+
+# ASP.NET CORE
+
+# =====================================
+
+appsettings.Development.json
+appsettings.Production.json
+
+logs/
+*.log
+
+# static uploaded files (IMPORTANT)
+
+backend/JobRecruitment.API/wwwroot/avatars/*
+backend/JobRecruitment.API/wwwroot/cvs/*
+backend/JobRecruitment.API/wwwroot/company-logos/*
+
+# keep folder structure
+
+!backend/JobRecruitment.API/wwwroot/avatars/.gitkeep
+!backend/JobRecruitment.API/wwwroot/cvs/.gitkeep
+!backend/JobRecruitment.API/wwwroot/company-logos/.gitkeep
+
+# =====================================
+
+# ENTITY FRAMEWORK
+
+# =====================================
+
+*.mdf
+*.ldf
+
+# =====================================
+
+# NODE / VUE 3
+
+# =====================================
+
+node_modules/
+
+dist/
+coverage/
+
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+
+.env
+.env.*
+!.env.example
+
+# =====================================
+
+# VUE / FRONTEND ENV
+
+# =====================================
+
+frontend/job-recruitment-client/.env.local
+frontend/job-recruitment-client/.env.development
+frontend/job-recruitment-client/.env.production
+
+# =====================================
+
+# IDE
+
+# =====================================
+
+.vscode/
+.idea/
+
+# =====================================
+
+# OS FILES
+
+# =====================================
+
+.DS_Store
+Thumbs.db
+
+# =====================================
+
+# TEMP FILES
+
+# =====================================
+
+*.tmp
+*.bak
+*.swp
+
+# =====================================
+
+# CACHE
+
+# =====================================
+
+.cache/
+.tmp/
+temp/
+
+# =====================================
+
+# PACKAGE LOCK (OPTIONAL)
+
+# =====================================
+
+*.lock
+
+# =====================================
+
+# AI / TOOLING (optional local agents)
+
+# =====================================
+
+.cursor/
+.claude/
+.antigravity/
+.copilot/
+.codegraph/
+# =====================================
+
+# BACKUP FILES
+
+# =====================================
+
+*.zip
+*.rar
+*.7z
+
+# =====================================
+
+# SQL SERVER
+
+# =====================================
+
+*.sqlplan
+*.dacpac
