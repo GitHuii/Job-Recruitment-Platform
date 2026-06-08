@@ -28,7 +28,6 @@ publish/
 
 # =====================================
 
-appsettings.Development.json
 appsettings.Production.json
 
 logs/
@@ -73,6 +72,7 @@ pnpm-debug.log*
 .env
 .env.*
 !.env.example
+!frontend/job-recruitment-client/.env.development
 
 # =====================================
 
@@ -81,8 +81,8 @@ pnpm-debug.log*
 # =====================================
 
 frontend/job-recruitment-client/.env.local
-frontend/job-recruitment-client/.env.development
 frontend/job-recruitment-client/.env.production
+
 
 # =====================================
 
